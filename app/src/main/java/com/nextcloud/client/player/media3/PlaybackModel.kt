@@ -10,7 +10,12 @@ package com.nextcloud.client.player.media3
 import android.content.ComponentName
 import android.content.Context
 import android.view.SurfaceView
+import android.view.TextureView
+import android.view.View
 import androidx.annotation.OptIn
+import androidx.media3.common.TrackSelectionParameters
+import androidx.media3.common.Tracks
+import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.MediaSession
@@ -60,6 +65,7 @@ class PlaybackModel @Inject constructor(
     interface Listener {
         fun onPlaybackUpdate(state: PlaybackState)
         fun onPlaybackError(error: Throwable) = Unit
+        fun onCues(cueGroup: CueGroup) = Unit
     }
 
     private val listeners = mutableListOf<Listener>()
@@ -72,7 +78,8 @@ class PlaybackModel @Inject constructor(
         checkProgressPeriodicAction,
         this::notifyPlaybackUpdate,
         this::onPlaybackError,
-        this::onPlaylistChanged
+        this::onPlaylistChanged,
+        this::notifyCues
     )
 
     private val controllerListener = object : MediaController.Listener {
@@ -81,7 +88,7 @@ class PlaybackModel @Inject constructor(
             if (this@PlaybackModel.controller === controller) {
                 this@PlaybackModel.controller = null
             }
-            videoSurfaceView = null
+            videoView = null
             invalidateCurrentFiles()
             stopFilesFlow()
             checkProgressPeriodicAction.stop()
@@ -95,13 +102,22 @@ class PlaybackModel @Inject constructor(
 
     private var mediaSession: MediaSession? = null
 
-    private var videoSurfaceView: SurfaceView? = null
+    private var videoView: View? = null
 
     private var cachedCurrentFiles: List<PlaybackFile>? = null
     private var cachedMediaIds: List<String>? = null
 
     val state: PlaybackState?
         get() = controller?.toPlaybackState(currentFiles())
+
+    val currentCues: CueGroup
+        get() = controller?.currentCues ?: CueGroup.EMPTY_TIME_ZERO
+
+    val currentTracks: Tracks
+        get() = controller?.currentTracks ?: Tracks.EMPTY
+
+    val trackSelectionParameters: TrackSelectionParameters?
+        get() = controller?.trackSelectionParameters
 
     private fun currentFiles(): List<PlaybackFile> = cachedCurrentFiles
         ?: (controller?.readCurrentFiles() ?: emptyList()).also { cachedCurrentFiles = it }
@@ -130,7 +146,7 @@ class PlaybackModel @Inject constructor(
 
         releaseController()
 
-        videoSurfaceView = null
+        videoView = null
         val sessionToken = SessionToken(context, ComponentName(context, PlaybackService::class.java))
         controller = MediaController.Builder(context, sessionToken)
             .setListener(controllerListener)
@@ -225,7 +241,7 @@ class PlaybackModel @Inject constructor(
         .let { if (it in files.list.indices) it else 0 }
 
     fun release() {
-        videoSurfaceView = null
+        videoView = null
         releaseController()
         mediaSession?.player?.release()
         mediaSession?.release()
@@ -233,19 +249,26 @@ class PlaybackModel @Inject constructor(
         notifyPlaybackUpdate()
     }
 
-    fun clearVideoSurfaceView(surfaceView: SurfaceView) {
-        if (videoSurfaceView === surfaceView) {
-            setVideoSurfaceView(null)
+    fun clearVideoView(view: View) {
+        if (videoView === view) {
+            setVideoView(null)
         }
     }
 
-    fun setVideoSurfaceView(surfaceView: SurfaceView?) {
-        if (videoSurfaceView === surfaceView) {
+    fun setVideoView(view: View?) {
+        if (videoView === view) {
             return
         }
 
-        videoSurfaceView = surfaceView
-        controller?.setVideoSurfaceView(surfaceView)
+        videoView = view
+        controller?.let { controller ->
+            when (view) {
+                is SurfaceView -> controller.setVideoSurfaceView(view)
+                is TextureView -> controller.setVideoTextureView(view)
+                null -> controller.clearVideoSurface()
+                else -> throw IllegalArgumentException("Unsupported video view type")
+            }
+        }
     }
 
     fun addListener(listener: Listener) {
@@ -269,6 +292,14 @@ class PlaybackModel @Inject constructor(
         controller?.pause()
     }
 
+    fun togglePlayPause() {
+        if (controller?.isPlaying == true) {
+            pause()
+        } else {
+            play()
+        }
+    }
+
     fun playNext() {
         controller?.run {
             seekToNextMediaItem()
@@ -278,6 +309,23 @@ class PlaybackModel @Inject constructor(
 
     fun seekToPosition(positionInMilliseconds: Long) {
         controller?.seekTo(positionInMilliseconds)
+    }
+
+    fun seekBy(deltaMilliseconds: Long) {
+        controller?.let { player ->
+            val target = player.currentPosition + deltaMilliseconds
+            val duration = player.duration
+            val clamped = if (duration > 0) target.coerceIn(0L, duration) else target.coerceAtLeast(0L)
+            player.seekTo(clamped)
+        }
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        controller?.setPlaybackSpeed(speed)
+    }
+
+    fun setTrackSelectionParameters(parameters: TrackSelectionParameters) {
+        controller?.trackSelectionParameters = parameters
     }
 
     fun setPlayMode(playMode: PlayMode) {
@@ -320,6 +368,12 @@ class PlaybackModel @Inject constructor(
     private fun notifyPlaybackError(error: Throwable) {
         for (i in listeners.indices) {
             listeners.getOrNull(i)?.onPlaybackError(error)
+        }
+    }
+
+    private fun notifyCues(cueGroup: CueGroup) {
+        for (i in listeners.indices) {
+            listeners.getOrNull(i)?.onCues(cueGroup)
         }
     }
 

@@ -19,6 +19,7 @@ import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.flowWithLifecycle
+import com.google.android.material.slider.Slider
 import com.nextcloud.android.common.ui.color.ColorUtil
 import com.nextcloud.client.player.media3.PlaybackModel
 import com.nextcloud.client.player.model.state.PlayMode
@@ -86,8 +87,11 @@ class PlayerControlView @JvmOverloads constructor(
     }
 
     var navigator: MediaNavigator? = null
+    var onUserInteraction: (() -> Unit)? = null
+    var onScrubbingChanged: ((Boolean) -> Unit)? = null
 
     private var playMode = PlayMode.REPEAT_ONE
+    private var isUserScrubbing = false
 
     init {
         if (!isInEditMode) {
@@ -111,6 +115,9 @@ class PlayerControlView @JvmOverloads constructor(
             viewScope = null
         }
         navigator = null
+        onUserInteraction = null
+        onScrubbingChanged = null
+        isUserScrubbing = false
         super.onDetachedFromWindow()
     }
 
@@ -156,6 +163,7 @@ class PlayerControlView @JvmOverloads constructor(
 
     private fun setListeners() {
         binding.ivPlayPause.setOnClickListener {
+            onUserInteraction?.invoke()
             if (binding.ivPlayPause.isChecked) {
                 playbackModel.play()
             } else {
@@ -163,14 +171,40 @@ class PlayerControlView @JvmOverloads constructor(
             }
         }
 
-        binding.playModeButton.setOnClickListener { applyNextPlayMode() }
+        binding.playModeButton.setOnClickListener {
+            onUserInteraction?.invoke()
+            applyNextPlayMode()
+        }
 
-        binding.ivNext.setOnClickListener { navigator?.showNext() }
+        binding.ivNext.setOnClickListener {
+            onUserInteraction?.invoke()
+            navigator?.showNext()
+        }
 
-        binding.ivPrevious.setOnClickListener { navigator?.showPrevious() }
+        binding.ivPrevious.setOnClickListener {
+            onUserInteraction?.invoke()
+            navigator?.showPrevious()
+        }
+
+        binding.slider.addOnSliderTouchListener(
+            object : Slider.OnSliderTouchListener {
+                override fun onStartTrackingTouch(slider: Slider) {
+                    isUserScrubbing = true
+                    onScrubbingChanged?.invoke(true)
+                }
+
+                override fun onStopTrackingTouch(slider: Slider) {
+                    isUserScrubbing = false
+                    playbackModel.seekToPosition(slider.value.toLong())
+                    onScrubbingChanged?.invoke(false)
+                    onUserInteraction?.invoke()
+                }
+            }
+        )
 
         binding.slider.addOnChangeListener { _, value, fromUser ->
             if (fromUser) {
+                binding.tvElapsed.text = formatTime(value.toInt(), binding.slider.valueTo.toInt())
                 seekPositionFlow.tryEmit(value.toInt())
             }
         }
@@ -212,8 +246,10 @@ class PlayerControlView @JvmOverloads constructor(
         val max = if (enabled) playbackItemState.maxTimeInMilliseconds.toInt() else DEFAULT_MAX_PROGRESS
         val progress = if (enabled) playbackItemState.currentTimeInMilliseconds.toInt() else DEFAULT_MIN_PROGRESS
         binding.slider.isEnabled = enabled
-        moveSliderTo(max.toFloat(), progress.toFloat())
-        binding.tvElapsed.text = if (enabled) formatTime(progress, max) else INDETERMINATE_TIME
+        if (!isUserScrubbing) {
+            moveSliderTo(max.toFloat(), progress.toFloat())
+            binding.tvElapsed.text = if (enabled) formatTime(progress, max) else INDETERMINATE_TIME
+        }
         binding.tvTotalTime.text = if (enabled) formatTime(max, max) else INDETERMINATE_TIME
     }
 

@@ -20,7 +20,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.util.LruCache
-import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.Fragment
@@ -135,7 +134,9 @@ object PlayerUtil {
             metadata = if (mediaMetadata.playbackFile?.id == currentFile.id) mapMetadata(currentFile) else null,
             videoSize = mapVideoSize(),
             currentTimeInMilliseconds = currentPosition,
-            maxTimeInMilliseconds = duration
+            maxTimeInMilliseconds = duration,
+            playbackSpeed = playbackParameters.speed,
+            isBuffering = playbackState == Player.STATE_BUFFERING
         )
     }
 
@@ -239,7 +240,7 @@ object PlayerUtil {
         return mode == AppOpsManager.MODE_ALLOWED
     }
 
-    fun Fragment.ownsPlayback(surfaceView: SurfaceView): Boolean = isResumed || surfaceView.getGlobalVisibleRect(Rect())
+    fun Fragment.ownsPlayback(view: View): Boolean = isResumed || view.getGlobalVisibleRect(Rect())
 
     fun <T> List<T>.rotate(shift: Int): List<T> {
         val copy = ArrayList(this)
@@ -250,7 +251,7 @@ object PlayerUtil {
     /**
      * Letterboxes the surface inside its container so the video keeps its aspect ratio.
      */
-    fun SurfaceView.applyVideoSize(videoSize: VideoSize) {
+    fun View.applyVideoSize(videoSize: VideoSize) {
         val container = parent as? View
         val containerWidth = container?.width ?: 0
         val containerHeight = container?.height ?: 0

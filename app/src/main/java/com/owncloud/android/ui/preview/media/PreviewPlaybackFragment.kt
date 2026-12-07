@@ -24,6 +24,7 @@ import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.text.CueGroup
 import com.nextcloud.client.account.UserAccountManager
 import com.nextcloud.client.player.media3.PlaybackModel
 import com.nextcloud.client.player.media3.PlaybackQueueLoader
@@ -34,6 +35,7 @@ import com.nextcloud.client.player.model.state.PlaybackState
 import com.nextcloud.client.player.model.state.PlayerState
 import com.nextcloud.client.player.model.state.VideoSize
 import com.nextcloud.client.player.ui.MediaNavigator
+import com.nextcloud.client.player.ui.video.VideoPlayerOverlayController
 import com.nextcloud.client.player.util.PlayerUtil.applyVideoSize
 import com.nextcloud.client.player.util.PlayerUtil.isPictureInPictureAllowed
 import com.nextcloud.client.player.util.PlayerUtil.ownsPlayback
@@ -108,8 +110,12 @@ class PreviewPlaybackFragment :
     private var autoplay: Boolean = false
     private var wasCurrentItem = false
     private var renderedVideoSize: VideoSize? = null
+    private var videoOverlayController: VideoPlayerOverlayController? = null
 
     private var pictureInPictureCallback: OnBackPressedCallback? = null
+
+    private val isVideo: Boolean
+        get() = MimeTypeUtil.isVideo(file.mimeType)
 
     private val previewActivity: PreviewMediaActivity?
         get() = activity as? PreviewMediaActivity
@@ -131,11 +137,23 @@ class PreviewPlaybackFragment :
         registerPictureInPictureOnBack()
         binding.playerControlView.navigator = activity as? MediaNavigator
         binding.playerControlView.addPaddingForNavBar()
-        binding.playerControlView.isVisible = previewActivity?.isActionBarVisible != false
-        binding.surfaceView.setOnClickListener { toggleFullScreen() }
+        binding.bottomControlsContainer.isVisible = previewActivity?.isActionBarVisible != false
+        if (isVideo) {
+            videoOverlayController = VideoPlayerOverlayController(
+                fragment = this,
+                binding = binding,
+                playbackModel = playbackModel,
+                viewThemeUtils = viewThemeUtils,
+                activityProvider = { previewActivity },
+                isCurrentItemProvider = { isCurrentItem(playbackModel.state) }
+            )
+        } else {
+            binding.gestureView.isGesturesEnabled = false
+            binding.gestureView.setOnClickListener { toggleFullScreen() }
+        }
         updatePlayerControlsVisibility()
         binding.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            if (ownsPlayback(binding.surfaceView)) render(playbackModel.state)
+            if (ownsPlayback(binding.textureView)) render(playbackModel.state)
         }
         return binding.root
     }
@@ -255,6 +273,7 @@ class PreviewPlaybackFragment :
     override fun onStart() {
         super.onStart()
         playbackModel.addListener(this)
+        videoOverlayController?.onStart()
         render(playbackModel.state)
     }
 
@@ -269,9 +288,10 @@ class PreviewPlaybackFragment :
     override fun onPause() {
         pictureInPictureCallback?.isEnabled = false
         binding.playerControlView.onStop()
+        videoOverlayController?.onPause()
         if (!isInPictureInPictureMode() && isCurrentItem(playbackModel.state)) {
             playbackModel.pause()
-            playbackModel.setVideoSurfaceView(null)
+            playbackModel.setVideoView(null)
         }
         super.onPause()
     }
@@ -282,7 +302,9 @@ class PreviewPlaybackFragment :
     }
 
     override fun onDestroyView() {
-        playbackModel.clearVideoSurfaceView(binding.surfaceView)
+        videoOverlayController?.onDestroyView()
+        videoOverlayController = null
+        playbackModel.clearVideoView(binding.textureView)
         binding.playerControlView.navigator = null
         pictureInPictureCallback?.remove()
         pictureInPictureCallback = null
@@ -291,11 +313,16 @@ class PreviewPlaybackFragment :
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode)
+        videoOverlayController?.onPictureInPictureChanged(isInPictureInPictureMode)
         render(playbackModel.state)
     }
 
     override fun onPlaybackUpdate(state: PlaybackState) {
         render(state)
+    }
+
+    override fun onCues(cueGroup: CueGroup) {
+        videoOverlayController?.onCues(cueGroup)
     }
 
     /**
@@ -329,23 +356,27 @@ class PreviewPlaybackFragment :
     }
 
     private fun render(state: PlaybackState?) {
-        updatePlayerControlsVisibility()
+        val current = isCurrentItem(state)
+        videoOverlayController?.render(state, current, isInPictureInPictureMode())
+        if (videoOverlayController == null) {
+            updatePlayerControlsVisibility()
+        }
 
-        if (isCurrentItem(state)) {
+        if (current) {
             wasCurrentItem = true
             showVideo(state?.currentItemState?.videoSize)
 
             // Keep the screen on while playing. This works because it's called at every playback update and when
-            // the surfaceview is not visible (scrolled away, app in background...)
-            binding.surfaceView.keepScreenOn = state?.currentItemState?.playerState == PlayerState.PLAYING
+            // the textureView is not visible (scrolled away, app in background...)
+            binding.textureView.keepScreenOn = state?.currentItemState?.playerState == PlayerState.PLAYING
 
             return
         }
 
-        val playbackMovedOn = wasCurrentItem && ownsPlayback(binding.surfaceView)
+        val playbackMovedOn = wasCurrentItem && ownsPlayback(binding.textureView)
         wasCurrentItem = false
         renderedVideoSize = null
-        binding.surfaceView.visibility = View.GONE
+        binding.textureView.visibility = View.GONE
         if (playbackMovedOn) {
             showPageOfCurrentItem(state)
         }
@@ -365,34 +396,44 @@ class PreviewPlaybackFragment :
 
     private fun toggleFullScreen() {
         val previewActivity = previewActivity ?: return
-        binding.playerControlView.setVisibilityWithAnimation(!previewActivity.isActionBarVisible)
+        binding.bottomControlsContainer.setVisibilityWithAnimation(!previewActivity.isActionBarVisible)
         previewActivity.toggleFullScreen()
     }
 
     private fun updatePlayerControlsVisibility() {
+        if (videoOverlayController != null) {
+            videoOverlayController?.syncControlsVisibility(isInPictureInPictureMode())
+            return
+        }
+
         if (isInPictureInPictureMode()) {
-            binding.playerControlView.isVisible = false
+            binding.bottomControlsContainer.isVisible = false
             return
         }
 
         if (previewActivity?.isActionBarVisible == true) {
-            binding.playerControlView.isVisible = true
+            binding.bottomControlsContainer.isVisible = true
         }
     }
 
     private fun showVideo(videoSize: VideoSize?) {
-        if (ownsPlayback(binding.surfaceView)) {
-            playbackModel.setVideoSurfaceView(binding.surfaceView)
+        if (ownsPlayback(binding.textureView)) {
+            playbackModel.setVideoView(binding.textureView)
         }
 
         val size = videoSize ?: renderedVideoSize
         renderedVideoSize = size
 
-        binding.surfaceView.visibility = View.VISIBLE
-        binding.surfaceView.alpha = if (size != null) SURFACE_ALPHA_VISIBLE else SURFACE_ALPHA_HIDDEN
+        binding.textureView.visibility = View.VISIBLE
+        binding.textureView.alpha = if (size != null) SURFACE_ALPHA_VISIBLE else SURFACE_ALPHA_HIDDEN
 
         if (size != null) {
-            binding.surfaceView.applyVideoSize(size)
+            val controller = videoOverlayController
+            if (controller != null) {
+                controller.applyVideoSize(size)
+            } else {
+                binding.textureView.applyVideoSize(size)
+            }
         }
     }
 }

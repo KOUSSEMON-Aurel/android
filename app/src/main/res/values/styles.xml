@@ -596,4 +596,29 @@
         <item name="android:layout_marginTop">@dimen/player_button_margin_vertical</item>
         <item name="android:layout_marginBottom">@dimen/player_button_margin_vertical</item>
     </style>
+
+    <style name="PlayerVideoActionButtonStyle" parent="Widget.Material3Expressive.Button.IconButton">
+        <item name="materialThemeOverlay">@style/ThemeOverlay.Material3Expressive.Button.IconButton.Standard</item>
+        <item name="materialSizeOverlay">@style/SizeOverlay.Material3Expressive.Button.IconButton.Small</item>
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="iconTint">@color/player_default_icon_color</item>
+    </style>
+
+    <style name="PlayerVideoSpeedButtonStyle" parent="Widget.Material3.Button.TextButton">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:minHeight">0dp</item>
+        <item name="android:paddingStart">10dp</item>
+        <item name="android:paddingEnd">10dp</item>
+        <item name="android:textColor">@color/player_default_text_color</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="PlayerHudTextStyle">
+        <item name="android:textColor">@color/player_default_text_color</item>
+        <item name="android:textStyle">bold</item>
+    </style>
 </resources>
+

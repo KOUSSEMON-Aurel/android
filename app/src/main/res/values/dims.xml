@@ -180,4 +180,19 @@
     <dimen name="player_progress_panel_padding_horizontal">@dimen/standard_padding</dimen>
     <dimen name="player_panel_margin_bottom">@dimen/standard_padding</dimen>
     <dimen name="player_button_margin_vertical">8dp</dimen>
+    <dimen name="player_top_scrim_height">96dp</dimen>
+    <dimen name="player_hud_corner_radius">20dp</dimen>
+    <dimen name="player_hud_padding_horizontal">18dp</dimen>
+    <dimen name="player_hud_padding_vertical">12dp</dimen>
+    <dimen name="player_hud_icon_size">28dp</dimen>
+    <dimen name="player_level_hud_width">160dp</dimen>
+    <dimen name="player_level_hud_bar_height">4dp</dimen>
+    <dimen name="player_double_tap_hud_margin">32dp</dimen>
+    <dimen name="player_speed_boost_margin_top">72dp</dimen>
+    <dimen name="player_unlock_button_margin">24dp</dimen>
+    <dimen name="player_action_bar_padding_horizontal">12dp</dimen>
+    <dimen name="player_action_bar_padding_bottom">4dp</dimen>
+    <dimen name="player_gesture_edge_exclusion">24dp</dimen>
+    <dimen name="player_gesture_top_exclusion">32dp</dimen>
 </resources>
+

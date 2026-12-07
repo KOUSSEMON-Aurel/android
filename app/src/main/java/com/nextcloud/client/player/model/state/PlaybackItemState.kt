@@ -15,5 +15,7 @@ data class PlaybackItemState(
     val metadata: PlaybackItemMetadata?,
     val videoSize: VideoSize?,
     val currentTimeInMilliseconds: Long,
-    val maxTimeInMilliseconds: Long
+    val maxTimeInMilliseconds: Long,
+    val playbackSpeed: Float = 1f,
+    val isBuffering: Boolean = false
 )

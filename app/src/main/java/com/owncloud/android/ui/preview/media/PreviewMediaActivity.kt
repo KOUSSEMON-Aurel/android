@@ -11,6 +11,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
@@ -574,6 +575,7 @@ class PreviewMediaActivity :
 
         if (isInPictureInPictureMode) {
             wasActionBarVisibleBeforePictureInPicture = isActionBarVisible
+            resetVideoOrientation()
             toggleActionBarVisibility(false)
             return
         }
@@ -597,6 +599,7 @@ class PreviewMediaActivity :
     fun selectPage(position: Int?) {
         if (position == null) return
         savedPosition = position
+        resetVideoOrientation()
 
         val currentFile = previewMediaPagerAdapter?.getFileAt(position)
 
@@ -667,15 +670,34 @@ class PreviewMediaActivity :
         get() = supportActionBar == null || supportActionBar?.isShowing == true
 
     fun toggleFullScreen() {
+        setFullScreen(isActionBarVisible)
+    }
+
+    fun setFullScreen(fullScreen: Boolean) {
         // the content is laid out edge to edge so that showing and hiding the bars does not move it
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
-        val showBars = !isActionBarVisible
+        val showBars = !fullScreen
         toggleActionBarVisibility(showBars)
         if (showBars) {
             windowInsetsController.show(WindowInsetsCompat.Type.systemBars())
         } else {
             windowInsetsController.hide(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    fun toggleVideoOrientation() {
+        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        requestedOrientation = if (isLandscape) {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+    }
+
+    fun resetVideoOrientation() {
+        if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
     }
 

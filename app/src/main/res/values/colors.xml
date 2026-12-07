@@ -98,5 +98,8 @@
     <color name="player_default_icon_color">@color/white</color>
     <color name="player_toolbar_icon_color">@color/white</color>
     <color name="player_video_scrim_color">#B3000000</color>
+    <color name="player_video_top_scrim_color">#99000000</color>
+    <color name="player_hud_background_color">#CC141414</color>
     <color name="player_progressbar_background_color">#979797</color>
 </resources>
+
